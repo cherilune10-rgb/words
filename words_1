@@ -1,0 +1,1275 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>聖誕小幫手：幫小朋友解決困難！（精緻繪本版）</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&display=swap" rel="stylesheet">
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+      font-family: 'Noto Sans TC', sans-serif;
+    }
+
+    body {
+      margin: 0;
+      padding: 0;
+      background: linear-gradient(180deg, #FFF8EE 0%, #FDEBD0 100%);
+      overflow-x: hidden;
+    }
+
+    /* 互動目標物品：絕不使用 CSS transform，避免覆蓋 SVG translate 座標導致在 iPad 或滑鼠上跳走 */
+    .target-item {
+      cursor: pointer;
+      pointer-events: all;
+      transition: filter 0.2s ease, opacity 0.3s ease;
+    }
+
+    .target-item:hover {
+      filter: drop-shadow(0 0 10px rgba(245, 158, 11, 0.95));
+    }
+
+    /* 提示光暈動畫（純 filter 發光，元素原地靜止好按） */
+    @keyframes pulseGlow {
+      0%, 100% { filter: drop-shadow(0 0 4px rgba(239, 68, 68, 0.3)); }
+      50% { filter: drop-shadow(0 0 18px rgba(239, 68, 68, 1)); }
+    }
+
+    .hint-glow {
+      animation: pulseGlow 0.9s ease-in-out infinite;
+    }
+
+    /* 彩燈閃爍動畫 */
+    @keyframes lightTwinkle {
+      0%, 100% { opacity: 0.65; }
+      50% { opacity: 1; }
+    }
+
+    .twinkle {
+      animation: lightTwinkle 1.6s ease-in-out infinite;
+    }
+
+    /* 窗外飄雪動畫 */
+    @keyframes snowDrift {
+      0% { transform: translateY(-10px); opacity: 0.85; }
+      100% { transform: translateY(150px); opacity: 0.2; }
+    }
+
+    .snow-dot {
+      animation: snowDrift 5s linear infinite;
+    }
+
+    /* 下方詞彙進度徽章：黑白轉彩色 */
+    .vocab-icon {
+      filter: grayscale(100%) contrast(1.05) opacity(0.55);
+      transition: filter 0.45s ease, opacity 0.4s ease;
+    }
+
+    .vocab-icon.found {
+      filter: grayscale(0%) contrast(1) opacity(1);
+    }
+
+    /* 彈出視窗與慶祝動畫 */
+    @keyframes modalPop {
+      0% { transform: scale(0.82); opacity: 0; }
+      70% { transform: scale(1.03); opacity: 1; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+
+    .modal-card {
+      animation: modalPop 0.32s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+    }
+
+    @keyframes kidJump {
+      0%, 100% { transform: translateY(0); }
+      40% { transform: translateY(-8px); }
+      70% { transform: translateY(-2px); }
+    }
+
+    .kid-happy-jump {
+      animation: kidJump 0.55s ease-in-out 2;
+    }
+
+    @keyframes confettiFall {
+      0% { transform: translateY(-20px) rotate(0deg); opacity: 1; }
+      100% { transform: translateY(100vh) rotate(720deg); opacity: 0; }
+    }
+
+    .confetti-piece {
+      position: fixed;
+      top: -12px;
+      width: 12px;
+      height: 12px;
+      border-radius: 3px;
+      z-index: 120;
+      pointer-events: none;
+      animation: confettiFall 2.8s linear forwards;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col justify-between text-slate-800">
+
+  <!-- 頂部工具列 -->
+  <header class="w-full bg-white/95 shadow-sm border-b-2 border-red-200 px-3 py-2 sm:px-5 sm:py-2.5 flex flex-wrap items-center justify-between gap-2 z-20">
+    <div class="flex items-center gap-2.5">
+      <span class="text-2xl sm:text-3xl">🎄</span>
+      <div>
+        <h1 class="text-base sm:text-lg font-black text-red-700 leading-tight">聖誕小幫手：幫小朋友解決困難！</h1>
+        <p class="text-[11px] sm:text-xs font-bold text-slate-500">繪本風 10 關互動 · 詞彙不連續重複 · 「點解？」因果句訓練</p>
+      </div>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+      <button onclick="repeatCurrentPrompt()" class="px-3 py-1.5 sm:py-2 rounded-xl bg-sky-100 hover:bg-sky-200 active:scale-95 text-sky-900 font-black text-xs sm:text-sm border-2 border-sky-300 shadow-xs transition flex items-center gap-1">
+        <span>🔊</span><span>再聽指令</span>
+      </button>
+      <button onclick="triggerHint()" class="px-3 py-1.5 sm:py-2 rounded-xl bg-amber-100 hover:bg-amber-200 active:scale-95 text-amber-900 font-black text-xs sm:text-sm border-2 border-amber-300 shadow-xs transition flex items-center gap-1">
+        <span>💡</span><span>提示</span>
+      </button>
+      <select id="voice-select" aria-label="廣東話聲線選單" class="px-2 py-1.5 sm:py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-900 font-bold text-xs sm:text-sm border-2 border-indigo-200 shadow-xs transition max-w-[140px] sm:max-w-[180px] truncate">
+        <option value="">載入粵語聲線...</option>
+      </select>
+      <button id="btn-autospeak" onclick="toggleAutoSpeak()" class="px-3 py-1.5 sm:py-2 rounded-xl bg-emerald-100 hover:bg-emerald-200 active:scale-95 text-emerald-900 font-black text-xs sm:text-sm border-2 border-emerald-300 shadow-xs transition flex items-center gap-1">
+        <span id="autospeak-icon">🗣️</span><span id="autospeak-label">自動讀出：開</span>
+      </button>
+      <button onclick="resetGame()" class="px-3 py-1.5 sm:py-2 rounded-xl bg-slate-100 hover:bg-slate-200 active:scale-95 text-slate-700 font-black text-xs sm:text-sm border-2 border-slate-300 shadow-xs transition">
+        🔄 重新開始
+      </button>
+    </div>
+  </header>
+
+  <!-- 關卡任務與角色情緒狀態列 -->
+  <section class="w-full max-w-6xl mx-auto px-3 pt-2.5">
+    <div class="bg-white/95 rounded-2xl border-2 border-amber-300 px-3 py-2 sm:px-5 sm:py-2.5 shadow-sm flex items-center gap-3 sm:gap-4">
+      <!-- 動態表情小朋友頭像 -->
+      <div id="kid-avatar-box" class="shrink-0 w-16 h-16 sm:w-20 sm:h-20 bg-amber-50 rounded-2xl border-2 border-amber-200 flex items-center justify-center relative shadow-inner">
+        <svg viewBox="0 0 80 80" class="w-14 h-14 sm:w-18 sm:h-18">
+          <defs>
+            <radialGradient id="cheekGrad" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stop-color="#FF8A80" stop-opacity="0.9" />
+              <stop offset="100%" stop-color="#FF8A80" stop-opacity="0" />
+            </radialGradient>
+          </defs>
+          <!-- 頭髮與雙馬尾 -->
+          <circle cx="15" cy="44" r="9" fill="#6D4C41" stroke="#3E2723" stroke-width="2" />
+          <circle cx="65" cy="44" r="9" fill="#6D4C41" stroke="#3E2723" stroke-width="2" />
+          <circle cx="40" cy="42" r="28" fill="#6D4C41" stroke="#3E2723" stroke-width="2.5" />
+          <!-- 臉龐 -->
+          <circle cx="40" cy="44" r="23.5" fill="#FFE0B2" stroke="#5D4037" stroke-width="2.2" />
+          <!-- 瀏海 -->
+          <path d="M18,38 Q28,22 40,28 Q52,22 62,38 Q50,27 40,31 Q30,27 18,38 Z" fill="#6D4C41" />
+          <!-- 腮紅 -->
+          <ellipse cx="25" cy="49" rx="6" ry="3.5" fill="url(#cheekGrad)" />
+          <ellipse cx="55" cy="49" rx="6" ry="3.5" fill="url(#cheekGrad)" />
+          <!-- 擔心表情 -->
+          <g id="face-worried">
+            <path d="M26,35 L34,38" stroke="#4E342E" stroke-width="2.2" stroke-linecap="round" />
+            <path d="M54,35 L46,38" stroke="#4E342E" stroke-width="2.2" stroke-linecap="round" />
+            <circle cx="31" cy="44" r="3.4" fill="#212121" />
+            <circle cx="49" cy="44" r="3.4" fill="#212121" />
+            <circle cx="30" cy="42.8" r="1.2" fill="#FFFFFF" />
+            <circle cx="48" cy="42.8" r="1.2" fill="#FFFFFF" />
+            <path d="M34,56 Q40,51 46,56" fill="none" stroke="#5D4037" stroke-width="2.4" stroke-linecap="round" />
+          </g>
+          <!-- 超開心表情 -->
+          <g id="face-happy" class="hidden">
+            <path d="M26,42 Q31,36 36,42" fill="none" stroke="#3E2723" stroke-width="2.8" stroke-linecap="round" />
+            <path d="M44,42 Q49,36 54,42" fill="none" stroke="#3E2723" stroke-width="2.8" stroke-linecap="round" />
+            <path d="M30,50 Q40,64 50,50 Z" fill="#EF5350" stroke="#5D4037" stroke-width="2.2" stroke-linejoin="round" />
+            <path d="M35,55 Q40,60 45,55" fill="#FF8A80" />
+          </g>
+          <!-- 傷心滴淚表情 -->
+          <g id="face-sad" class="hidden">
+            <path d="M26,38 L34,35" stroke="#4E342E" stroke-width="2.2" stroke-linecap="round" />
+            <path d="M54,38 L46,35" stroke="#4E342E" stroke-width="2.2" stroke-linecap="round" />
+            <circle cx="31" cy="44" r="3.2" fill="#212121" />
+            <circle cx="49" cy="44" r="3.2" fill="#212121" />
+            <path d="M27,48 Q24,54 27,56 Q30,54 27,48 Z" fill="#38BDF8" />
+            <path d="M53,48 Q50,54 53,56 Q56,54 53,48 Z" fill="#38BDF8" />
+            <path d="M32,57 Q40,50 48,57" fill="none" stroke="#5D4037" stroke-width="2.4" stroke-linecap="round" />
+          </g>
+        </svg>
+        <span id="face-status-badge" class="absolute -bottom-1.5 px-2 py-0.5 rounded-full bg-amber-500 text-white text-[10px] font-black shadow">好擔心</span>
+      </div>
+
+      <div class="flex-1 min-w-0">
+        <div class="flex flex-wrap items-center gap-2 mb-0.5">
+          <span id="level-pill" class="px-2.5 py-0.5 rounded-lg bg-red-600 text-white text-xs font-black">關卡 1 / 10</span>
+          <span id="task-type-pill" class="px-2.5 py-0.5 rounded-lg bg-amber-100 text-amber-900 text-xs font-black border border-amber-300">找物品</span>
+          <span id="scene-name-pill" class="px-2.5 py-0.5 rounded-lg bg-emerald-100 text-emerald-900 text-xs font-black border border-emerald-300">課室聖誕手工枱</span>
+          <span id="subprogress-pill" class="hidden px-2.5 py-0.5 rounded-lg bg-sky-100 text-sky-900 text-xs font-black border border-sky-300">已搵到 0 / 2</span>
+        </div>
+        <p id="task-instruction" class="text-sm sm:text-lg font-black text-slate-800 leading-snug">
+          小朋友準備黏貼聖誕卡片，但「漿糊筆」唔見咗！快啲幫佢喺畫面入面搵返出嚟啦！
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 主要遊戲互動舞台 -->
+  <main class="flex-1 flex flex-col items-center justify-center p-2 sm:px-4 sm:py-2.5 w-full max-w-6xl mx-auto relative">
+    <div class="w-full bg-white rounded-3xl shadow-xl border-4 border-red-200 overflow-hidden relative">
+
+      <!-- 錯誤回饋提示條 -->
+      <div id="wrong-feedback-bar" class="hidden absolute top-3 left-1/2 -translate-x-1/2 z-30 bg-rose-600 text-white px-4 py-2.5 rounded-2xl shadow-xl text-sm sm:text-base font-black flex items-center gap-2 border-2 border-white whitespace-nowrap">
+        <span>😢</span>
+        <span id="wrong-feedback-text">哎呀！搵錯咗，所以小朋友好傷心！再試多一次啦！</span>
+      </div>
+
+      <!-- 動態情境容器（由 JS 渲染 10 個精緻繪本風關卡） -->
+      <div id="stage-container" class="w-full"></div>
+    </div>
+  </main>
+
+  <!-- 底部 8 個目標詞彙進度徽章（黑白轉彩色 + 練習次數） -->
+  <footer class="w-full bg-white/95 border-t-4 border-red-200 px-3 py-2 sm:px-5 sm:py-2.5 shadow-[0_-4px_12px_rgba(0,0,0,0.05)] z-20">
+    <div class="max-w-6xl mx-auto">
+      <div class="grid grid-cols-4 sm:grid-cols-8 gap-1.5 sm:gap-2" id="vocab-bar"></div>
+    </div>
+  </footer>
+
+  <!-- 「點解？」因果句型彈窗 -->
+  <div id="why-modal" class="hidden fixed inset-0 bg-slate-900/55 backdrop-blur-[2px] z-40 flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl p-5 sm:p-7 max-w-lg w-full text-center border-4 border-emerald-400 shadow-2xl modal-card">
+      <div class="text-4xl mb-1">😄🌟✨</div>
+      <h2 id="why-question-title" class="text-xl sm:text-2xl font-black text-emerald-700 mb-1">點解小朋友咁開心？</h2>
+      <p class="text-sm sm:text-base font-bold text-slate-600 mb-4">請撳出啱嘅原因，再一齊讀一次：</p>
+
+      <div class="flex flex-col gap-3">
+        <button id="why-btn-correct" onclick="handleWhyAnswer(true)" class="w-full py-4 px-4 rounded-2xl bg-emerald-100 hover:bg-emerald-200 active:scale-95 border-3 border-emerald-400 text-emerald-950 font-black text-base sm:text-lg shadow-sm transition"></button>
+        <button id="why-btn-wrong" onclick="handleWhyAnswer(false)" class="w-full py-4 px-4 rounded-2xl bg-rose-50 hover:bg-rose-100 active:scale-95 border-3 border-rose-300 text-rose-900 font-black text-base sm:text-lg shadow-sm transition"></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 全部 10 關完成慶祝總結視窗 -->
+  <div id="victory-modal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl p-6 sm:p-8 max-w-xl w-full text-center border-4 border-red-400 shadow-2xl modal-card">
+      <div class="text-5xl mb-2">🎄🏆🎅</div>
+      <h2 class="text-2xl sm:text-3xl font-black text-red-700 mb-1">好叻呀！全部 10 關完成晒！</h2>
+      <p class="text-sm sm:text-base font-bold text-slate-600 mb-4">你成功幫小朋友同動物朋友解決晒所有困難，學齊晒 8 個詞彙啦！</p>
+
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 bg-amber-50 rounded-2xl p-3.5 border-2 border-amber-200 mb-5 text-sm font-black text-slate-800">
+        <div class="bg-white rounded-xl py-2 border border-amber-200">🧴 漿糊筆</div>
+        <div class="bg-white rounded-xl py-2 border border-amber-200">🍝 意大利麵</div>
+        <div class="bg-white rounded-xl py-2 border border-amber-200">🎅 聖誕帽</div>
+        <div class="bg-white rounded-xl py-2 border border-amber-200">🍬 拐杖糖</div>
+        <div class="bg-white rounded-xl py-2 border border-amber-200">🎄 聖誕裝飾</div>
+        <div class="bg-white rounded-xl py-2 border border-amber-200">🥒 青瓜</div>
+        <div class="bg-white rounded-xl py-2 border border-amber-200">🦒 長頸鹿</div>
+        <div class="bg-white rounded-xl py-2 border border-amber-200">🐑 羊</div>
+      </div>
+
+      <button onclick="resetGame()" class="w-full py-4 px-6 rounded-2xl bg-red-600 hover:bg-red-700 active:scale-95 text-white font-black text-xl shadow-lg transition">
+        🔄 再玩一次
+      </button>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. 詞彙定義與重複練習目標次數（8個詞彙）
+    // =========================================================================
+    const VOCAB = {
+      glue:      { label: '漿糊筆', emoji: '🧴', targetCount: 2 },
+      spaghetti: { label: '意大利麵', emoji: '🍝', targetCount: 2 },
+      santaHat:  { label: '聖誕帽', emoji: '🎅', targetCount: 2 },
+      candyCane: { label: '拐杖糖', emoji: '🍬', targetCount: 2 },
+      ornament:  { label: '聖誕裝飾', emoji: '🔮', targetCount: 2 },
+      cucumber:  { label: '青瓜', emoji: '🥒', targetCount: 2 },
+      giraffe:   { label: '長頸鹿', emoji: '🦒', targetCount: 2 },
+      sheep:     { label: '羊', emoji: '🐑', targetCount: 2 }
+    };
+
+    // =========================================================================
+    // 2. 精緻繪本風物品 SVG 圖示產生器（原地靜止，大面積熱區）
+    // =========================================================================
+    function renderItemSVG(key, scale = 1) {
+      const s = `transform="scale(${scale})"`;
+      switch (key) {
+        case 'glue':
+          return `<g ${s}>
+            <g transform="rotate(-14)">
+              <rect x="-15" y="-30" width="30" height="58" rx="6" fill="#FFFFFF" stroke="#4E342E" stroke-width="2.6"/>
+              <rect x="-15" y="-12" width="30" height="26" fill="#4ADE80" stroke="#4E342E" stroke-width="2"/>
+              <rect x="-16" y="-40" width="32" height="14" rx="4" fill="#EF4444" stroke="#4E342E" stroke-width="2.6"/>
+              <rect x="-12" y="25" width="24" height="10" rx="3" fill="#EF4444" stroke="#4E342E" stroke-width="2.4"/>
+              <circle cx="0" cy="1" r="5" fill="#FFFFFF" opacity="0.8"/>
+            </g>
+          </g>`;
+        case 'spaghetti':
+          return `<g ${s}>
+            <ellipse cx="0" cy="14" rx="38" ry="13" fill="#FFFFFF" stroke="#5D4037" stroke-width="2.6"/>
+            <path d="M-28,12 Q-26,-16 0,-18 Q26,-16 28,12 Q0,22 -28,12 Z" fill="#FACC15" stroke="#5D4037" stroke-width="2.6"/>
+            <path d="M-18,8 Q-5,-8 14,4" fill="none" stroke="#CA8A04" stroke-width="2.4" stroke-linecap="round"/>
+            <path d="M-12,13 Q5,-2 20,9" fill="none" stroke="#CA8A04" stroke-width="2.2" stroke-linecap="round"/>
+            <circle cx="-7" cy="-5" r="7" fill="#EF4444" stroke="#5D4037" stroke-width="2"/>
+            <circle cx="8" cy="-4" r="6.5" fill="#A16207" stroke="#5D4037" stroke-width="2"/>
+            <circle cx="1" cy="-12" r="5.5" fill="#EF4444" stroke="#5D4037" stroke-width="2"/>
+          </g>`;
+        case 'santaHat':
+          return `<g ${s}>
+            <path d="M-32,12 Q-10,-40 28,-8 L32,12 Z" fill="#EF4444" stroke="#5D4037" stroke-width="2.8" stroke-linejoin="round"/>
+            <path d="M-20,6 Q-6,-22 14,-8" fill="none" stroke="#FCA5A5" stroke-width="2.5" stroke-linecap="round" opacity="0.7"/>
+            <rect x="-36" y="8" width="72" height="14" rx="7" fill="#FFFFFF" stroke="#5D4037" stroke-width="2.6"/>
+            <circle cx="30" cy="-9" r="9.5" fill="#FFFFFF" stroke="#5D4037" stroke-width="2.6"/>
+          </g>`;
+        case 'candyCane':
+          return `<g ${s}>
+            <g transform="rotate(20)">
+              <path d="M-8,28 L-8,-12 A14,14 0 1,1 20,-12" fill="none" stroke="#FFFFFF" stroke-width="14" stroke-linecap="round"/>
+              <path d="M-8,28 L-8,-12 A14,14 0 1,1 20,-12" fill="none" stroke="#EF4444" stroke-width="14" stroke-dasharray="9,9" stroke-linecap="round"/>
+              <path d="M-8,28 L-8,-12 A14,14 0 1,1 20,-12" fill="none" stroke="#5D4037" stroke-width="2"/>
+            </g>
+          </g>`;
+        case 'ornament':
+          return `<g ${s}>
+            <rect x="-7" y="-32" width="14" height="9" rx="2" fill="#FACC15" stroke="#5D4037" stroke-width="2.2"/>
+            <circle cx="0" cy="-36" r="4" fill="none" stroke="#F59E0B" stroke-width="2.5"/>
+            <circle cx="0" cy="0" r="25" fill="#EF4444" stroke="#5D4037" stroke-width="2.8"/>
+            <path d="M-23,0 Q0,10 23,0" fill="none" stroke="#FACC15" stroke-width="4.5" stroke-linecap="round"/>
+            <path d="M-19,-11 Q0,-3 19,-11" fill="none" stroke="#FFFFFF" stroke-width="2.5" stroke-dasharray="5,5" stroke-linecap="round"/>
+            <circle cx="-10" cy="-12" r="5" fill="#FFFFFF" opacity="0.55"/>
+          </g>`;
+        case 'cucumber':
+          return `<g ${s}>
+            <g transform="rotate(-16)">
+              <rect x="-32" y="-11" width="52" height="22" rx="11" fill="#22C55E" stroke="#365314" stroke-width="2.6"/>
+              <path d="M-20,-4 Q0,-8 12,-3" fill="none" stroke="#BBF7D0" stroke-width="2.6" stroke-linecap="round"/>
+              <circle cx="-12" cy="4" r="1.8" fill="#14532D"/>
+              <circle cx="2" cy="3" r="1.8" fill="#14532D"/>
+            </g>
+            <circle cx="20" cy="10" r="12" fill="#4ADE80" stroke="#365314" stroke-width="2.4"/>
+            <circle cx="20" cy="10" r="8" fill="#DCFCE7"/>
+            <circle cx="20" cy="10" r="2" fill="#22C55E"/>
+          </g>`;
+        case 'giraffe':
+          return `<g ${s}>
+            <!-- 小尾巴與毛絨尾尖 -->
+            <path d="M18,16 Q29,12 28,24" fill="none" stroke="#8D5524" stroke-width="2.4" stroke-linecap="round"/>
+            <ellipse cx="28" cy="25" rx="3.2" ry="4.5" transform="rotate(-15 28 25)" fill="#78350F" stroke="#5D4037" stroke-width="1.4"/>
+            <!-- 後腿與蹄子 -->
+            <rect x="-14" y="20" width="7" height="19" rx="3.2" fill="#EAB308" stroke="#5D4037" stroke-width="2.2"/>
+            <rect x="8" y="20" width="7" height="19" rx="3.2" fill="#EAB308" stroke="#5D4037" stroke-width="2.2"/>
+            <rect x="-14.5" y="34" width="8" height="5.5" rx="2" fill="#5D4037"/>
+            <rect x="7.5" y="34" width="8" height="5.5" rx="2" fill="#5D4037"/>
+            <!-- 圓潤身體與前腿 -->
+            <ellipse cx="0" cy="17" rx="20" ry="12.5" fill="#FDE047" stroke="#5D4037" stroke-width="2.5"/>
+            <rect x="-10" y="22" width="7.2" height="19" rx="3.2" fill="#FDE047" stroke="#5D4037" stroke-width="2.2"/>
+            <rect x="4" y="22" width="7.2" height="19" rx="3.2" fill="#FDE047" stroke="#5D4037" stroke-width="2.2"/>
+            <rect x="-10.5" y="36" width="8.2" height="5.5" rx="2" fill="#5D4037"/>
+            <rect x="3.5" y="36" width="8.2" height="5.5" rx="2" fill="#5D4037"/>
+            <!-- 身體柔和啡色斑點 -->
+            <ellipse cx="-6" cy="14" rx="4.5" ry="3.6" fill="#B45309" opacity="0.88"/>
+            <ellipse cx="7" cy="15" rx="4.8" ry="3.8" fill="#B45309" opacity="0.88"/>
+            <circle cx="0" cy="21" r="3" fill="#B45309" opacity="0.85"/>
+            <!-- 脖後深啡色鬃毛小點 -->
+            <circle cx="-1" cy="-21" r="2.2" fill="#78350F"/>
+            <circle cx="0" cy="-14" r="2.2" fill="#78350F"/>
+            <circle cx="0" cy="-7" r="2.2" fill="#78350F"/>
+            <circle cx="-1" cy="0" r="2.2" fill="#78350F"/>
+            <circle cx="-2" cy="7" r="2.2" fill="#78350F"/>
+            <!-- 修長優雅的頸部 -->
+            <path d="M-14,13 L-13,-24 L-1,-24 L-3,13 Z" fill="#FDE047" stroke="#5D4037" stroke-width="2.5" stroke-linejoin="round"/>
+            <circle cx="-8" cy="-11" r="3" fill="#B45309" opacity="0.9"/>
+            <ellipse cx="-7" cy="1" rx="3.4" ry="2.8" fill="#B45309" opacity="0.9"/>
+            <!-- 可愛鹿角（頭骨角）與棕圓頂 -->
+            <line x1="-11" y1="-36" x2="-13" y2="-45" stroke="#5D4037" stroke-width="2.4" stroke-linecap="round"/>
+            <circle cx="-13.5" cy="-46" r="3.4" fill="#92400E" stroke="#5D4037" stroke-width="1.8"/>
+            <line x1="-4" y1="-36" x2="-2" y2="-45" stroke="#5D4037" stroke-width="2.4" stroke-linecap="round"/>
+            <circle cx="-1.5" cy="-46" r="3.4" fill="#92400E" stroke="#5D4037" stroke-width="1.8"/>
+            <!-- 小葉子形耳朵 -->
+            <ellipse cx="-19" cy="-31" rx="5.5" ry="3" transform="rotate(-22 -19 -31)" fill="#FDE047" stroke="#5D4037" stroke-width="2"/>
+            <ellipse cx="4" cy="-31" rx="5.5" ry="3" transform="rotate(22 4 -31)" fill="#FDE047" stroke="#5D4037" stroke-width="2"/>
+            <!-- 可愛橢圓頭部 -->
+            <ellipse cx="-7.5" cy="-28" rx="12.5" ry="11" fill="#FDE047" stroke="#5D4037" stroke-width="2.5"/>
+            <!-- 奶油色吻部 -->
+            <ellipse cx="-7.5" cy="-22.5" rx="7.5" ry="5.2" fill="#FEF3C7" stroke="#5D4037" stroke-width="1.8"/>
+            <circle cx="-10" cy="-23.5" r="1.2" fill="#78350F"/>
+            <circle cx="-5" cy="-23.5" r="1.2" fill="#78350F"/>
+            <!-- 微笑嘴巴 -->
+            <path d="M-10.5,-20.5 Q-7.5,-17.8 -4.5,-20.5" fill="none" stroke="#5D4037" stroke-width="1.6" stroke-linecap="round"/>
+            <!-- 明亮大圓眼與白色閃光 -->
+            <circle cx="-12.5" cy="-30" r="2.6" fill="#212121"/>
+            <circle cx="-13.3" cy="-31" r="1" fill="#FFFFFF"/>
+            <circle cx="-2.5" cy="-30" r="2.6" fill="#212121"/>
+            <circle cx="-3.3" cy="-31" r="1" fill="#FFFFFF"/>
+            <!-- 粉嫩紅暈腮紅 -->
+            <ellipse cx="-15.5" cy="-26" rx="2.8" ry="1.8" fill="#FF8A80" opacity="0.65"/>
+            <ellipse cx="0.5" cy="-26" rx="2.8" ry="1.8" fill="#FF8A80" opacity="0.65"/>
+          </g>`;
+        case 'sheep':
+          return `<g ${s}>
+            <!-- 四條整齊深灰棕色小短腿與蹄子 -->
+            <rect x="-13" y="16" width="6.5" height="16" rx="3" fill="#6D4C41" stroke="#4E342E" stroke-width="2"/>
+            <rect x="-4" y="17" width="6.5" height="15" rx="3" fill="#8D6E63" stroke="#4E342E" stroke-width="2"/>
+            <rect x="6" y="17" width="6.5" height="15" rx="3" fill="#8D6E63" stroke="#4E342E" stroke-width="2"/>
+            <rect x="14" y="16" width="6.5" height="16" rx="3" fill="#6D4C41" stroke="#4E342E" stroke-width="2"/>
+            <rect x="-13.5" y="28" width="7.5" height="4.5" rx="1.8" fill="#3E2723"/>
+            <rect x="-4.5" y="28" width="7.5" height="4.5" rx="1.8" fill="#3E2723"/>
+            <rect x="5.5" y="28" width="7.5" height="4.5" rx="1.8" fill="#3E2723"/>
+            <rect x="13.5" y="28" width="7.5" height="4.5" rx="1.8" fill="#3E2723"/>
+            <!-- 雲朵般蓬鬆奶油白羊毛身體 -->
+            <path d="M-16,4 C-22,2 -23,-8 -15,-12 C-12,-20 -2,-22 4,-16 C12,-21 22,-16 22,-7 C28,-3 28,7 21,11 C21,19 11,22 4,18 C-4,22 -14,19 -16,12 C-22,11 -22,6 -16,4 Z" fill="#FFFDF7" stroke="#78716C" stroke-width="2.4" stroke-linejoin="round"/>
+            <!-- 小尾巴絨球 -->
+            <circle cx="24" cy="4" r="5" fill="#FFFDF7" stroke="#78716C" stroke-width="2"/>
+            <!-- 柔和淺米灰色小耳朵 -->
+            <ellipse cx="-26" cy="-4" rx="6" ry="3.6" transform="rotate(24 -26 -4)" fill="#D7CCC8" stroke="#5D4037" stroke-width="2"/>
+            <ellipse cx="-8" cy="-4" rx="6" ry="3.6" transform="rotate(-24 -8 -4)" fill="#D7CCC8" stroke="#5D4037" stroke-width="2"/>
+            <!-- 溫柔可愛的淺米色臉龐 -->
+            <ellipse cx="-17" cy="-1" rx="10.5" ry="9.5" fill="#EFEBE9" stroke="#5D4037" stroke-width="2.3"/>
+            <!-- 頭頂一撮可愛蓬鬆羊毛瀏海 -->
+            <path d="M-24,-8 Q-21,-15 -16,-11 Q-12,-15 -9,-8 Q-16,-5 -24,-8 Z" fill="#FFFDF7" stroke="#78716C" stroke-width="2" stroke-linejoin="round"/>
+            <!-- 明亮大圓眼與白色高光 -->
+            <circle cx="-21" cy="-2" r="2.2" fill="#212121"/>
+            <circle cx="-21.7" cy="-2.8" r="0.9" fill="#FFFFFF"/>
+            <circle cx="-13" cy="-2" r="2.2" fill="#212121"/>
+            <circle cx="-13.7" cy="-2.8" r="0.9" fill="#FFFFFF"/>
+            <!-- 紅暈腮紅 -->
+            <ellipse cx="-23.5" cy="1.8" rx="2.6" ry="1.6" fill="#FF8A80" opacity="0.65"/>
+            <ellipse cx="-10.5" cy="1.8" rx="2.6" ry="1.6" fill="#FF8A80" opacity="0.65"/>
+            <!-- 小巧微笑 -->
+            <path d="M-19.5,3.2 Q-17,5.8 -14.5,3.2" fill="none" stroke="#5D4037" stroke-width="1.6" stroke-linecap="round"/>
+          </g>`;
+        case 'sheep':
+          return `<g ${s}>
+            <circle cx="-12" cy="4" r="14" fill="#FFFFFF" stroke="#5D4037" stroke-width="2.4"/>
+            <circle cx="6" cy="0" r="16" fill="#FFFFFF" stroke="#5D4037" stroke-width="2.4"/>
+            <circle cx="18" cy="8" r="12" fill="#FFFFFF" stroke="#5D4037" stroke-width="2.4"/>
+            <ellipse cx="-20" cy="2" rx="10" ry="8" fill="#3E2723" stroke="#3E2723" stroke-width="2"/>
+            <circle cx="-22" cy="0" r="2" fill="#FFFFFF"/>
+          </g>`;
+        default:
+          return '';
+      }
+    }
+
+    // 繪本風共用窗外雪景與聖誕彩燈元素
+    function renderFairyLights(y = 26) {
+      const colors = ['#EF4444', '#FACC15', '#22C55E', '#38BDF8', '#F472B6'];
+      let bulbs = '';
+      for (let i = 0; i < 11; i++) {
+        const x = 60 + i * 84;
+        const dy = Math.sin(i * 0.9) * 8;
+        const col = colors[i % colors.length];
+        bulbs += `<circle cx="${x}" cy="${y + dy + 8}" r="7" fill="${col}" stroke="#5D4037" stroke-width="1.6" class="twinkle" style="animation-delay:${i * 0.15}s"/>`;
+      }
+      return `<g>
+        <path d="M0,${y} Q240,${y + 26} 480,${y} Q720,${y + 26} 960,${y}" fill="none" stroke="#5D4037" stroke-width="3"/>
+        ${bulbs}
+      </g>`;
+    }
+
+    function renderWindow(x, y, w = 150, h = 135) {
+      return `<g transform="translate(${x}, ${y})">
+        <rect x="0" y="0" width="${w}" height="${h}" rx="12" fill="url(#skyGrad)" stroke="#8D6E63" stroke-width="7"/>
+        <polygon points="15,${h - 8} 48,72 82,${h - 8}" fill="#15803D"/>
+        <polygon points="75,${h - 8} 108,82 140,${h - 8}" fill="#16A34A"/>
+        <circle cx="32" cy="24" r="4" fill="#FFFFFF" class="snow-dot"/>
+        <circle cx="95" cy="18" r="3.5" fill="#FFFFFF" class="snow-dot" style="animation-delay:1.2s"/>
+        <circle cx="122" cy="32" r="4" fill="#FFFFFF" class="snow-dot" style="animation-delay:2.1s"/>
+        <line x1="${w / 2}" y1="0" x2="${w / 2}" y2="${h}" stroke="#8D6E63" stroke-width="5"/>
+        <line x1="0" y1="${h / 2}" x2="${w}" y2="${h / 2}" stroke="#8D6E63" stroke-width="5"/>
+      </g>`;
+    }
+
+    const SVG_DEFS = `<defs>
+      <linearGradient id="wallWarm" x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stop-color="#FFFDF7"/>
+        <stop offset="100%" stop-color="#FCECD2"/>
+      </linearGradient>
+      <linearGradient id="floorWood" x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stop-color="#F5D3A6"/>
+        <stop offset="100%" stop-color="#E6B47B"/>
+      </linearGradient>
+      <linearGradient id="skyGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stop-color="#7DD3FC"/>
+        <stop offset="100%" stop-color="#E0F2FE"/>
+      </linearGradient>
+      <linearGradient id="snowGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stop-color="#FFFFFF"/>
+        <stop offset="100%" stop-color="#E0F2FE"/>
+      </linearGradient>
+      <linearGradient id="deskGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stop-color="#E69A4C"/>
+        <stop offset="100%" stop-color="#C8752D"/>
+      </linearGradient>
+    </defs>`;
+
+    // =========================================================================
+    // 3. 10 個不連續、交替玩法關卡設計
+    // =========================================================================
+    const LEVELS = [
+      {
+        id: 1, mode: 'find', scene: '課室聖誕手工枱',
+        targets: ['glue'],
+        prompt: '小朋友準備黏貼聖誕卡片，但「漿糊筆」唔見咗！快啲幫佢搵返出嚟啦！',
+        hintSpeech: '望吓張木書桌右邊上面，漿糊筆喺嗰度呀！',
+        correctWhy: '因為搵返枝漿糊筆，所以小朋友好開心！',
+        wrongWhy: '因為搵錯咗，所以小朋友好傷心！',
+        render: () => `
+          <svg viewBox="0 0 960 440" class="w-full h-auto block">
+            ${SVG_DEFS}
+            <rect x="0" y="0" width="960" height="295" fill="url(#wallWarm)"/>
+            <rect x="0" y="295" width="960" height="145" fill="url(#floorWood)"/>
+            <line x1="0" y1="295" x2="960" y2="295" stroke="#C89D6C" stroke-width="4"/>
+            ${renderFairyLights(24)}
+            ${renderWindow(65, 58, 155, 130)}
+            <!-- 聖誕手工卡片牆 -->
+            <rect x="330" y="72" width="240" height="115" rx="14" fill="#FEF3C7" stroke="#D97706" stroke-width="4"/>
+            <rect x="355" y="92" width="75" height="75" rx="8" fill="#FCA5A5" stroke="#5D4037" stroke-width="2.5"/>
+            <rect x="465" y="92" width="75" height="75" rx="8" fill="#86EFAC" stroke="#5D4037" stroke-width="2.5"/>
+            <!-- 大聖誕樹 -->
+            <g transform="translate(800, 215)">
+              <rect x="-16" y="65" width="32" height="45" fill="#78350F" stroke="#5D4037" stroke-width="2.5"/>
+              <polygon points="0,-130 -68,-40 68,-40" fill="#16A34A" stroke="#3E2723" stroke-width="3" stroke-linejoin="round"/>
+              <polygon points="0,-82 -86,15 86,15" fill="#15803D" stroke="#3E2723" stroke-width="3" stroke-linejoin="round"/>
+              <polygon points="0,-32 -100,72 100,72" fill="#16A34A" stroke="#3E2723" stroke-width="3" stroke-linejoin="round"/>
+              <circle cx="-28" cy="-54" r="9" fill="#EF4444" stroke="#3E2723" stroke-width="2"/>
+              <circle cx="34" cy="4" r="9" fill="#FACC15" stroke="#3E2723" stroke-width="2"/>
+            </g>
+            <!-- 木紋手工枱 -->
+            <rect x="195" y="255" width="465" height="24" rx="6" fill="url(#deskGrad)" stroke="#5D4037" stroke-width="3"/>
+            <rect x="220" y="279" width="24" height="125" fill="#9A541C" stroke="#5D4037" stroke-width="3"/>
+            <rect x="610" y="279" width="24" height="125" fill="#9A541C" stroke="#5D4037" stroke-width="3"/>
+            <!-- 干擾物品 -->
+            <g class="target-item" transform="translate(295, 224)" onpointerdown="handleWrong(event,'聖誕帽')" onclick="handleWrong(event,'聖誕帽')">
+              <rect x="-46" y="-44" width="92" height="88" fill="transparent" style="pointer-events:all"/>
+              ${renderItemSVG('santaHat', 0.95)}
+            </g>
+            <g class="target-item" transform="translate(465, 226)" onpointerdown="handleWrong(event,'拐杖糖')" onclick="handleWrong(event,'拐杖糖')">
+              <rect x="-44" y="-44" width="88" height="88" fill="transparent" style="pointer-events:all"/>
+              ${renderItemSVG('candyCane', 1)}
+            </g>
+            <g class="target-item" transform="translate(155, 348)" onpointerdown="handleWrong(event,'青瓜')" onclick="handleWrong(event,'青瓜')">
+              <rect x="-46" y="-40" width="92" height="80" fill="transparent" style="pointer-events:all"/>
+              ${renderItemSVG('cucumber', 0.95)}
+            </g>
+            <!-- 正確目標：漿糊筆 -->
+            <g id="target-glue" class="target-item" transform="translate(590, 222)" onpointerdown="handleFindHit(event,'glue')" onclick="handleFindHit(event,'glue')">
+              <rect x="-48" y="-48" width="96" height="96" fill="transparent" style="pointer-events:all"/>
+              ${renderItemSVG('glue', 1.05)}
+            </g>
+          </svg>`
+      },
+      {
+        id: 2, mode: 'puzzle', scene: '聖誕動物農場',
+        targets: ['giraffe'],
+        prompt: '「長頸鹿」條長頸唔見咗一截！請幫佢揀返啱嘅花紋拼圖塊！',
+        hintSpeech: '搵返黃色有啡色斑點嘅長頸鹿頸拼圖啦！',
+        correctWhy: '因為補好咗長頸鹿條長頸，所以佢好開心！',
+        wrongWhy: '因為拼錯咗，所以長頸鹿好傷心！',
+        puzzleTitle: '揀返「長頸鹿」缺少咗嘅那一截長頸：',
+        renderMainPuzzle: () => `
+          <svg viewBox="0 0 260 220" class="w-60 h-48 sm:w-64 sm:h-52">
+            <rect x="0" y="0" width="260" height="220" rx="20" fill="#ECFCCB"/>
+            <!-- 尾巴與尾毛 -->
+            <path d="M196,162 Q216,154 214,178" fill="none" stroke="#8D5524" stroke-width="4" stroke-linecap="round"/>
+            <ellipse cx="214" cy="181" rx="5.5" ry="7.5" transform="rotate(-15 214 181)" fill="#78350F" stroke="#5D4037" stroke-width="2"/>
+            <!-- 長頸鹿身體與四肢 -->
+            <rect x="108" y="182" width="13" height="32" rx="5" fill="#EAB308" stroke="#5D4037" stroke-width="2.5"/>
+            <rect x="166" y="182" width="13" height="32" rx="5" fill="#EAB308" stroke="#5D4037" stroke-width="2.5"/>
+            <rect x="107" y="206" width="15" height="8" rx="2.5" fill="#5D4037"/>
+            <rect x="165" y="206" width="15" height="8" rx="2.5" fill="#5D4037"/>
+            <ellipse cx="145" cy="166" rx="54" ry="26" fill="#FDE047" stroke="#5D4037" stroke-width="3"/>
+            <rect x="122" y="184" width="13" height="32" rx="5" fill="#FDE047" stroke="#5D4037" stroke-width="2.5"/>
+            <rect x="154" y="184" width="13" height="32" rx="5" fill="#FDE047" stroke="#5D4037" stroke-width="2.5"/>
+            <rect x="121" y="208" width="15" height="8" rx="2.5" fill="#5D4037"/>
+            <rect x="153" y="208" width="15" height="8" rx="2.5" fill="#5D4037"/>
+            <ellipse cx="132" cy="164" rx="10" ry="8" fill="#B45309" opacity="0.9"/>
+            <ellipse cx="164" cy="161" rx="9" ry="7.5" fill="#B45309" opacity="0.9"/>
+            <circle cx="149" cy="176" r="6" fill="#B45309" opacity="0.85"/>
+            <!-- 下半段頸 + 可愛鹿角與頭部 -->
+            <rect x="92" y="128" width="28" height="36" fill="#FDE047" stroke="#5D4037" stroke-width="2.8"/>
+            <circle cx="122" cy="138" r="4.5" fill="#78350F"/>
+            <circle cx="122" cy="152" r="4.5" fill="#78350F"/>
+            <line x1="94" y1="30" x2="90" y2="15" stroke="#5D4037" stroke-width="3.5" stroke-linecap="round"/>
+            <circle cx="89" cy="13" r="5.5" fill="#92400E" stroke="#5D4037" stroke-width="2.2"/>
+            <line x1="111" y1="30" x2="115" y2="15" stroke="#5D4037" stroke-width="3.5" stroke-linecap="round"/>
+            <circle cx="116" cy="13" r="5.5" fill="#92400E" stroke="#5D4037" stroke-width="2.2"/>
+            <ellipse cx="77" cy="40" rx="10" ry="5.5" transform="rotate(-22 77 40)" fill="#FDE047" stroke="#5D4037" stroke-width="2.5"/>
+            <ellipse cx="127" cy="40" rx="10" ry="5.5" transform="rotate(22 127 40)" fill="#FDE047" stroke="#5D4037" stroke-width="2.5"/>
+            <ellipse cx="102" cy="48" rx="25" ry="22" fill="#FDE047" stroke="#5D4037" stroke-width="3"/>
+            <ellipse cx="102" cy="59" rx="15" ry="10.5" fill="#FEF3C7" stroke="#5D4037" stroke-width="2.3"/>
+            <circle cx="97" cy="57" r="2" fill="#78350F"/>
+            <circle cx="107" cy="57" r="2" fill="#78350F"/>
+            <path d="M96,63 Q102,68 108,63" fill="none" stroke="#5D4037" stroke-width="2.2" stroke-linecap="round"/>
+            <circle cx="92" cy="45" r="4.2" fill="#212121"/>
+            <circle cx="90.8" cy="43.5" r="1.5" fill="#FFFFFF"/>
+            <circle cx="112" cy="45" r="4.2" fill="#212121"/>
+            <circle cx="110.8" cy="43.5" r="1.5" fill="#FFFFFF"/>
+            <ellipse cx="86" cy="52" rx="4.5" ry="2.8" fill="#FF8A80" opacity="0.65"/>
+            <ellipse cx="118" cy="52" rx="4.5" ry="2.8" fill="#FF8A80" opacity="0.65"/>
+            <!-- 缺口 -->
+            <rect id="puzzle-missing-slot" x="88" y="74" width="34" height="52" rx="6" fill="#FEF3C7" stroke="#EF4444" stroke-width="3.5" stroke-dasharray="7,5"/>
+            <text id="puzzle-missing-q" x="105" y="109" text-anchor="middle" font-size="26" font-weight="900" fill="#EF4444">?</text>
+            <!-- 正確拼回 -->
+            <g id="puzzle-filled-piece" class="hidden">
+              <rect x="91" y="72" width="29" height="56" fill="#FDE047" stroke="#16A34A" stroke-width="3.5"/>
+              <circle cx="101" cy="92" r="7" fill="#B45309"/>
+              <circle cx="110" cy="112" r="6" fill="#B45309"/>
+              <circle cx="122" cy="88" r="4.2" fill="#78350F"/>
+              <circle cx="122" cy="108" r="4.2" fill="#78350F"/>
+            </g>
+          </svg>`,
+        options: [
+          { key: 'wrong1', label: '青瓜段', isCorrect: false, svg: `<svg viewBox="0 0 80 70" class="w-16 h-14">${renderItemSVG('cucumber', 0.85).replace('<g ', '<g transform="translate(40,35)" ')}</svg>` },
+          { key: 'giraffe', label: '長頸鹿頸', isCorrect: true, svg: `<svg viewBox="0 0 80 70" class="w-16 h-14"><rect x="24" y="6" width="32" height="58" rx="4" fill="#FDE047" stroke="#5D4037" stroke-width="3"/><circle cx="35" cy="24" r="7" fill="#B45309"/><circle cx="46" cy="46" r="6.5" fill="#B45309"/><circle cx="58" cy="22" r="3.5" fill="#78350F"/><circle cx="58" cy="42" r="3.5" fill="#78350F"/></svg>` },
+          { key: 'wrong2', label: '羊毛', isCorrect: false, svg: `<svg viewBox="0 0 80 70" class="w-16 h-14"><path d="M22,36 C16,33 17,22 26,20 C30,11 43,10 49,17 C58,13 67,20 65,30 C71,36 68,47 59,49 C55,58 42,59 35,53 C25,56 17,48 22,36 Z" fill="#FFFDF7" stroke="#78716C" stroke-width="2.6" stroke-linejoin="round"/></svg>` }
+        ]
+      },
+      {
+        id: 3, mode: 'find', scene: '溫馨聖誕廚房',
+        targets: ['cucumber'],
+        prompt: '廚師準備聖誕沙律大餐，但唔見咗「青瓜」！快啲幫佢喺廚房搵出嚟啦！',
+        hintSpeech: '望吓個流理台砧板上面，綠油油嘅青瓜喺嗰度呀！',
+        correctWhy: '因為搵返條青瓜，所以廚師小朋友好開心！',
+        wrongWhy: '因為搵錯咗，所以小朋友好傷心！',
+        render: () => `
+          <svg viewBox="0 0 960 440" class="w-full h-auto block">
+            ${SVG_DEFS}
+            <rect x="0" y="0" width="960" height="295" fill="url(#wallWarm)"/>
+            <rect x="0" y="295" width="960" height="145" fill="url(#floorWood)"/>
+            ${renderFairyLights(24)}
+            ${renderWindow(710, 58, 165, 132)}
+            <!-- 廚房吊櫃 -->
+            <rect x="70" y="64" width="240" height="95" rx="10" fill="#FDE68A" stroke="#8D6E63" stroke-width="3.5"/>
+            <line x1="190" y1="64" x2="190" y2="159" stroke="#8D6E63" stroke-width="3"/>
+            <!-- 廚房流理台 -->
+            <rect x="65" y="245" width="830" height="140" rx="10" fill="#FEF3C7" stroke="#8D6E63" stroke-width="4"/>
+            <rect x="55" y="232" width="850" height="24" rx="6" fill="url(#deskGrad)" stroke="#5D4037" stroke-width="3"/>
+            <!-- 砧板 -->
+            <rect x="520" y="206" width="160" height="26" rx="8" fill="#D7CCC8" stroke="#5D4037" stroke-width="2.5"/>
+            <!-- 干擾物品 -->
+            <g class="target-item" transform="translate(205, 206)" onpointerdown="handleWrong(event,'意大利麵')" onclick="handleWrong(event,'意大利麵')">
+              <rect x="-48" y="-44" width="96" height="88" fill="transparent" style="pointer-events:all"/>
+              ${renderItemSVG('spaghetti', 1.05)}
+            </g>
+            <g class="target-item" transform="translate(385, 204)" onpointerdown="handleWrong(event,'聖誕裝飾')" onclick="handleWrong(event,'聖誕裝飾')">
+              <rect x="-44" y="-44" width="88" height="88" fill="transparent" style="pointer-events:all"/>
+              ${renderItemSVG('ornament', 0.9)}
+            </g>
+            <g class="target-item" transform="translate(805, 202)" onpointerdown="handleWrong(event,'漿糊筆')" onclick="handleWrong(event,'漿糊筆')">
+              <rect x="-44" y="-44" width="88" height="88" fill="transparent" style="pointer-events:all"/>
+              ${renderItemSVG('glue', 0.95)}
+            </g>
+            <!-- 正確目標：青瓜 -->
+            <g id="target-cucumber" class="target-item" transform="translate(600, 204)" onpointerdown="handleFindHit(event,'cucumber')" onclick="handleFindHit(event,'cucumber')">
+              <rect x="-52" y="-44" width="104" height="88" fill="transparent" style="pointer-events:all"/>
+              ${renderItemSVG('cucumber', 1.1)}
+            </g>
+          </svg>`
+      },
+      {
+        id: 4, mode: 'puzzle', scene: '聖誕樹佈置角',
+        targets: ['ornament'],
+        prompt: '掛喺聖誕樹上面嘅「聖誕裝飾」缺咗一塊！請幫手補返好佢！',
+        hintSpeech: '搵返紅色有黃色花紋嘅聖誕裝飾波波拼圖啦！',
+        correctWhy: '因為補好咗個聖誕裝飾，所以小朋友好開心！',
+        wrongWhy: '因為拼錯咗，所以小朋友好傷心！',
+        puzzleTitle: '揀返「聖誕裝飾」缺少咗嘅那一塊：',
+        renderMainPuzzle: () => `
+          <svg viewBox="0 0 240 210" class="w-56 h-48 sm:w-64 sm:h-52">
+            <rect x="0" y="0" width="240" height="210" rx="20" fill="#FEF2F2"/>
+            <rect x="106" y="22" width="28" height="18" rx="4" fill="#FACC15" stroke="#5D4037" stroke-width="2.5"/>
+            <circle cx="120" cy="14" r="8" fill="none" stroke="#F59E0B" stroke-width="3.5"/>
+            <!-- 紅色裝飾球左大半 -->
+            <path d="M120,40 A66,66 0 1,0 186,106 L120,106 Z" fill="#EF4444" stroke="#5D4037" stroke-width="3.5"/>
+            <path d="M62,106 Q90,122 120,118" fill="none" stroke="#FACC15" stroke-width="8" stroke-linecap="round"/>
+            <!-- 缺口（右上象限） -->
+            <path id="puzzle-missing-slot" d="M120,40 A66,66 0 0,1 186,106 L120,106 Z" fill="#FEF3C7" stroke="#EF4444" stroke-width="3.5" stroke-dasharray="7,5"/>
+            <text id="puzzle-missing-q" x="150" y="88" text-anchor="middle" font-size="26" font-weight="900" fill="#EF4444">?</text>
+            <!-- 正確拼回 -->
+            <g id="puzzle-filled-piece" class="hidden">
+              <path d="M120,40 A66,66 0 0,1 186,106 L120,106 Z" fill="#EF4444" stroke="#16A34A" stroke-width="3.5"/>
+              <circle cx="148" cy="76" r="10" fill="#FFFFFF" opacity="0.6"/>
+            </g>
+          </svg>`,
+        options: [
+          { key: 'wrong1', label: '拐杖糖', isCorrect: false, svg: `<svg viewBox="0 0 80 70" class="w-16 h-14">${renderItemSVG('candyCane', 0.85).replace('<g ', '<g transform="translate(40,38)" ')}</svg>` },
+          { key: 'wrong2', label: '聖誕帽', isCorrect: false, svg: `<svg viewBox="0 0 80 70" class="w-16 h-14">${renderItemSVG('santaHat', 0.8).replace('<g ', '<g transform="translate(40,42)" ')}</svg>` },
+          { key: 'ornament', label: '紅色波波角', isCorrect: true, svg: `<svg viewBox="0 0 80 70" class="w-16 h-14"><path d="M18,58 A46,46 0 0,1 64,12 L64,58 Z" transform="rotate(90 40 35)" fill="#EF4444" stroke="#5D4037" stroke-width="3"/><circle cx="38" cy="30" r="6" fill="#FFFFFF" opacity="0.6"/></svg>` }
+        ]
+      },
+      {
+        id: 5, mode: 'find', scene: '雪地小屋門口',
+        targets: ['santaHat'],
+        prompt: '聖誕老人同小朋友喺門口準備出發，但唔見咗頂「聖誕帽」！快啲幫佢搵返！',
+        hintSpeech: '望吓木長椅上面，紅白色嘅聖誕帽喺嗰度呀！',
+        correctWhy: '因為搵返頂聖誕帽，所以小朋友好開心！',
+        wrongWhy: '因為搵錯咗，所以小朋友好傷心！',
+        render: () => `
+          <svg viewBox="0 0 960 440" class="w-full h-auto block">
+            ${SVG_DEFS}
+            <rect x="0" y="0" width="960" height="295" fill="url(#skyGrad)"/>
+            <path d="M0,295 Q240,265 480,295 Q720,265 960,295 L960,440 L0,440 Z" fill="url(#snowGrad)"/>
+            <!-- 溫馨雪地小屋 -->
+            <rect x="110" y="135" width="240" height="175" rx="8" fill="#FDE68A" stroke="#78350F" stroke-width="4"/>
+            <polygon points="85,145 230,45 375,145" fill="#DC2626" stroke="#5D4037" stroke-width="4" stroke-linejoin="round"/>
+            <rect x="195" y="210" width="70" height="100" rx="6" fill="#9A3412" stroke="#5D4037" stroke-width="3"/>
+            <!-- 公園雪地木長椅 -->
+            <rect x="520" y="245" width="320" height="26" rx="6" fill="url(#deskGrad)" stroke="#5D4037" stroke-width="3"/>
+            <rect x="545" y="271" width="20" height="75" fill="#78350F" stroke="#5D4037" stroke-width="3"/>
+            <rect x="795" y="271" width="20" height="75" fill="#78350F" stroke="#5D4037" stroke-width="3"/>
+            <!-- 飄雪 -->
+            <circle cx="480" cy="40" r="6" fill="#FFFFFF" class="snow-dot"/>
+            <circle cx="680" cy="20" r="5" fill="#FFFFFF" class="snow-dot" style="animation-delay:1.5s"/>
+            <!-- 干擾物品 -->
+            <g class="target-item" transform="translate(430, 345)" onpointerdown="handleWrong(event,'長頸鹿')" onclick="handleWrong(event,'長頸鹿')">
+              <rect x="-46" y="-48" width="92" height="96" fill="transparent" style="pointer-events:all"/>
+              ${renderItemSVG('giraffe', 0.95)}
+            </g>
+            <g class="target-item" transform="translate(775, 212)" onpointerdown="handleWrong(event,'拐杖糖')" onclick="handleWrong(event,'拐杖糖')">
+              <rect x="-44" y="-44" width="88" height="88" fill="transparent" style="pointer-events:all"/>
+              ${renderItemSVG('candyCane', 1)}
+            </g>
+            <!-- 正確目標：聖誕帽 -->
+            <g id="target-santaHat" class="target-item" transform="translate(615, 215)" onpointerdown="handleFindHit(event,'santaHat')" onclick="handleFindHit(event,'santaHat')">
+              <rect x="-54" y="-52" width="108" height="104" fill="transparent" style="pointer-events:all"/>
+              ${renderItemSVG('santaHat', 1.15)}
+            </g>
+          </svg>`
+      },
+      {
+        id: 6, mode: 'puzzle', scene: '美食派對餐枱',
+        targets: ['spaghetti'],
+        prompt: '一大碟「意大利麵」缺咗一部分！請選出啱嘅拼圖塊補返好佢！',
+        hintSpeech: '搵返黃色有番茄醬嘅意大利麵拼圖啦！',
+        correctWhy: '因為補好咗碟意大利麵，所以小朋友好開心！',
+        wrongWhy: '因為拼錯咗，所以小朋友好傷心！',
+        puzzleTitle: '揀返「意大利麵」缺少咗嘅那一塊：',
+        renderMainPuzzle: () => `
+          <svg viewBox="0 0 280 200" class="w-64 h-44 sm:w-72 sm:h-48">
+            <rect x="0" y="0" width="280" height="200" rx="20" fill="#FFFBEB"/>
+            <ellipse cx="140" cy="145" rx="115" ry="34" fill="#FFFFFF" stroke="#5D4037" stroke-width="3.5"/>
+            <path d="M58,132 Q62,65 140,62 Q165,62 182,76 L140,116 L140,145 Q80,148 58,132 Z" fill="#FACC15" stroke="#5D4037" stroke-width="3.2"/>
+            <circle cx="118" cy="78" r="13" fill="#EF4444" stroke="#5D4037" stroke-width="2.5"/>
+            <circle cx="98" cy="96" r="11" fill="#A16207" stroke="#5D4037" stroke-width="2.5"/>
+            <path id="puzzle-missing-slot" d="M144,116 L186,78 Q218,95 222,134 Q188,150 144,146 Z" fill="#FEF3C7" stroke="#EF4444" stroke-width="3.5" stroke-dasharray="7,5"/>
+            <text id="puzzle-missing-q" x="182" y="122" text-anchor="middle" font-size="26" font-weight="900" fill="#EF4444">?</text>
+            <g id="puzzle-filled-piece" class="hidden">
+              <path d="M142,116 L184,78 Q218,95 222,134 Q188,150 142,146 Z" fill="#FACC15" stroke="#16A34A" stroke-width="3.5"/>
+              <circle cx="176" cy="106" r="11" fill="#EF4444" stroke="#5D4037" stroke-width="2.2"/>
+            </g>
+          </svg>`,
+        options: [
+          { key: 'spaghetti', label: '意大利麵', isCorrect: true, svg: `<svg viewBox="0 0 90 70" class="w-16 h-14"><path d="M12,48 L48,12 Q78,24 80,58 Q48,68 12,58 Z" fill="#FACC15" stroke="#5D4037" stroke-width="2.8"/><circle cx="48" cy="36" r="10" fill="#EF4444" stroke="#5D4037" stroke-width="2"/></svg>` },
+          { key: 'wrong1', label: '羊', isCorrect: false, svg: `<svg viewBox="0 0 80 70" class="w-16 h-14">${renderItemSVG('sheep', 0.9).replace('<g ', '<g transform="translate(42,36)" ')}</svg>` },
+          { key: 'wrong2', label: '漿糊筆', isCorrect: false, svg: `<svg viewBox="0 0 80 70" class="w-16 h-14">${renderItemSVG('glue', 0.72).replace('<g ', '<g transform="translate(40,36)" ')}</svg>` }
+        ]
+      },
+      {
+        id: 7, mode: 'find', scene: '聖誕禮物小店',
+        targets: ['candyCane'],
+        prompt: '小店店員唔見咗支「拐杖糖」想放落禮物袋！快啲幫佢搵返出嚟啦！',
+        hintSpeech: '望吓右邊貨架中層，紅白色彎彎地嘅拐杖糖喺嗰度呀！',
+        correctWhy: '因為搵返支拐杖糖，所以小朋友好開心！',
+        wrongWhy: '因為搵錯咗，所以小朋友好傷心！',
+        render: () => `
+          <svg viewBox="0 0 960 440" class="w-full h-auto block">
+            ${SVG_DEFS}
+            <rect x="0" y="0" width="960" height="295" fill="url(#wallWarm)"/>
+            <rect x="0" y="295" width="960" height="145" fill="url(#floorWood)"/>
+            ${renderFairyLights(24)}
+            <!-- 兩側木頭禮物貨架 -->
+            <rect x="85" y="95" width="290" height="210" rx="10" fill="#FDE68A" stroke="#8D6E63" stroke-width="4"/>
+            <line x1="85" y1="195" x2="375" y2="195" stroke="#8D6E63" stroke-width="6"/>
+            <rect x="585" y="95" width="290" height="210" rx="10" fill="#FDE68A" stroke="#8D6E63" stroke-width="4"/>
+            <line x1="585" y1="195" x2="875" y2="195" stroke="#8D6E63" stroke-width="6"/>
+            <!-- 干擾物品 -->
+            <g class="target-item" transform="translate(185, 160)" onpointerdown="handleWrong(event,'聖誕帽')" onclick="handleWrong(event,'聖誕帽')">
+              <rect x="-48" y="-44" width="96" height="88" fill="transparent" style="pointer-events:all"/>
+              ${renderItemSVG('santaHat', 0.9)}
+            </g>
+            <g class="target-item" transform="translate(295, 260)" onpointerdown="handleWrong(event,'羊')" onclick="handleWrong(event,'羊')">
+              <rect x="-46" y="-44" width="92" height="88" fill="transparent" style="pointer-events:all"/>
+              ${renderItemSVG('sheep', 1)}
+            </g>
+            <g class="target-item" transform="translate(680, 260)" onpointerdown="handleWrong(event,'聖誕裝飾')" onclick="handleWrong(event,'聖誕裝飾')">
+              <rect x="-44" y="-44" width="88" height="88" fill="transparent" style="pointer-events:all"/>
+              ${renderItemSVG('ornament', 0.85)}
+            </g>
+            <!-- 正確目標：拐杖糖 -->
+            <g id="target-candyCane" class="target-item" transform="translate(765, 160)" onpointerdown="handleFindHit(event,'candyCane')" onclick="handleFindHit(event,'candyCane')">
+              <rect x="-50" y="-50" width="100" height="100" fill="transparent" style="pointer-events:all"/>
+              ${renderItemSVG('candyCane', 1.2)}
+            </g>
+          </svg>`
+      },
+      {
+        id: 8, mode: 'puzzle', scene: '軟綿綿羊咩咩屋',
+        targets: ['sheep'],
+        prompt: '隻「羊」個身少咗一嚿毛茸茸拼圖！快啲幫佢補返好啦！',
+        hintSpeech: '搵返白雪雪毛茸茸嘅羊毛拼圖啦！',
+        correctWhy: '因為補好咗隻羊個身，所以羊咩咩好開心！',
+        wrongWhy: '因為拼錯咗，所以羊咩咩好傷心！',
+        puzzleTitle: '揀返「羊」缺少咗嘅那一嚿羊毛拼圖：',
+        renderMainPuzzle: () => `
+          <svg viewBox="0 0 260 200" class="w-60 h-44 sm:w-64 sm:h-48">
+            <rect x="0" y="0" width="260" height="200" rx="20" fill="#ECFDF5"/>
+            <!-- 四條整齊深灰棕色小腿與蹄子 -->
+            <rect x="98" y="138" width="14" height="36" rx="5" fill="#6D4C41" stroke="#4E342E" stroke-width="2.5"/>
+            <rect x="122" y="140" width="14" height="34" rx="5" fill="#8D6E63" stroke="#4E342E" stroke-width="2.5"/>
+            <rect x="148" y="140" width="14" height="34" rx="5" fill="#8D6E63" stroke="#4E342E" stroke-width="2.5"/>
+            <rect x="168" y="138" width="14" height="36" rx="5" fill="#6D4C41" stroke="#4E342E" stroke-width="2.5"/>
+            <rect x="97" y="166" width="16" height="9" rx="2.5" fill="#3E2723"/>
+            <rect x="121" y="166" width="16" height="9" rx="2.5" fill="#3E2723"/>
+            <rect x="147" y="166" width="16" height="9" rx="2.5" fill="#3E2723"/>
+            <rect x="167" y="166" width="16" height="9" rx="2.5" fill="#3E2723"/>
+            <!-- 蓬鬆奶油白雲朵羊毛身體左半 -->
+            <path d="M90,114 C78,108 78,86 94,80 C102,64 128,62 140,74 L144,142 C122,152 94,144 90,114 Z" fill="#FFFDF7" stroke="#78716C" stroke-width="3" stroke-linejoin="round"/>
+            <!-- 溫柔可愛的小羊耳朵與淺米色臉龐 -->
+            <ellipse cx="52" cy="90" rx="12" ry="7" transform="rotate(24 52 90)" fill="#D7CCC8" stroke="#5D4037" stroke-width="2.5"/>
+            <ellipse cx="102" cy="90" rx="12" ry="7" transform="rotate(-24 102 90)" fill="#D7CCC8" stroke="#5D4037" stroke-width="2.5"/>
+            <ellipse cx="77" cy="96" rx="24" ry="21" fill="#EFEBE9" stroke="#5D4037" stroke-width="2.8"/>
+            <path d="M60,80 Q67,66 78,74 Q88,66 95,80 Q77,86 60,80 Z" fill="#FFFDF7" stroke="#78716C" stroke-width="2.4" stroke-linejoin="round"/>
+            <circle cx="68" cy="94" r="4" fill="#212121"/>
+            <circle cx="66.8" cy="92.8" r="1.4" fill="#FFFFFF"/>
+            <circle cx="86" cy="94" r="4" fill="#212121"/>
+            <circle cx="84.8" cy="92.8" r="1.4" fill="#FFFFFF"/>
+            <ellipse cx="62" cy="102" rx="4.5" ry="2.8" fill="#FF8A80" opacity="0.65"/>
+            <ellipse cx="92" cy="102" rx="4.5" ry="2.8" fill="#FF8A80" opacity="0.65"/>
+            <path d="M71,105 Q77,111 83,105" fill="none" stroke="#5D4037" stroke-width="2.2" stroke-linecap="round"/>
+            <!-- 缺口 -->
+            <circle id="puzzle-missing-slot" cx="168" cy="104" r="30" fill="#FEF3C7" stroke="#EF4444" stroke-width="3.5" stroke-dasharray="7,5"/>
+            <text id="puzzle-missing-q" x="168" y="114" text-anchor="middle" font-size="26" font-weight="900" fill="#EF4444">?</text>
+            <!-- 正確拼回 -->
+            <g id="puzzle-filled-piece" class="hidden">
+              <path d="M142,84 C148,70 172,68 182,80 C198,84 204,104 196,120 C192,134 170,140 156,134 C140,130 136,104 142,84 Z" fill="#FFFDF7" stroke="#16A34A" stroke-width="3.5" stroke-linejoin="round"/>
+            </g>
+          </svg>`,
+        options: [
+          { key: 'wrong1', label: '長頸鹿頸', isCorrect: false, svg: `<svg viewBox="0 0 80 70" class="w-16 h-14"><rect x="26" y="10" width="28" height="50" rx="4" fill="#FDE047" stroke="#5D4037" stroke-width="2.5"/><circle cx="38" cy="30" r="6" fill="#B45309"/><circle cx="56" cy="24" r="3.2" fill="#78350F"/><circle cx="56" cy="40" r="3.2" fill="#78350F"/></svg>` },
+          { key: 'wrong2', label: '青瓜', isCorrect: false, svg: `<svg viewBox="0 0 80 70" class="w-16 h-14">${renderItemSVG('cucumber', 0.85).replace('<g ', '<g transform="translate(40,36)" ')}</svg>` },
+          { key: 'sheep', label: '白雪雪羊毛', isCorrect: true, svg: `<svg viewBox="0 0 80 70" class="w-16 h-14"><path d="M18,36 C12,32 14,19 24,18 C29,8 44,7 51,15 C61,11 71,19 68,30 C74,37 70,50 60,52 C55,61 40,62 33,55 C22,58 13,49 18,36 Z" fill="#FFFDF7" stroke="#78716C" stroke-width="2.8" stroke-linejoin="round"/></svg>` }
+        ]
+      },
+      {
+        id: 9, mode: 'find', scene: '動物野餐大集合',
+        targets: ['cucumber', 'spaghetti'],
+        prompt: '「長頸鹿」同「羊」想食午餐，幫佢哋搵返「青瓜」同「意大利麵」！（2樣）',
+        hintSpeech: '望吓張野餐墊上面，搵返綠油油嘅青瓜同黃色意大利麵啦！',
+        correctWhy: '因為搵齊咗青瓜同意大利麵，所以長頸鹿同羊好開心！',
+        wrongWhy: '因為搵錯咗，所以動物朋友好傷心！',
+        render: () => `
+          <svg viewBox="0 0 960 440" class="w-full h-auto block">
+            ${SVG_DEFS}
+            <rect x="0" y="0" width="960" height="250" fill="url(#skyGrad)"/>
+            <path d="M0,250 Q240,210 480,250 Q720,210 960,250 L960,440 L0,440 Z" fill="#BBF7D0"/>
+            <!-- 動物朋友 -->
+            <g transform="translate(170, 225)">${renderItemSVG('giraffe', 1.85)}</g>
+            <g transform="translate(795, 235)">${renderItemSVG('sheep', 1.8)}</g>
+            <!-- 紅白格仔野餐墊 -->
+            <polygon points="270,290 690,290 770,395 190,395" fill="#FEE2E2" stroke="#EF4444" stroke-width="4"/>
+            <!-- 干擾物品 -->
+            <g class="target-item" transform="translate(480, 325)" onpointerdown="handleWrong(event,'漿糊筆')" onclick="handleWrong(event,'漿糊筆')">
+              <rect x="-44" y="-44" width="88" height="88" fill="transparent" style="pointer-events:all"/>
+              ${renderItemSVG('glue', 0.9)}
+            </g>
+            <!-- 目標 1：青瓜 -->
+            <g id="target-cucumber" class="target-item" transform="translate(340, 345)" onpointerdown="handleFindHit(event,'cucumber')" onclick="handleFindHit(event,'cucumber')">
+              <rect x="-52" y="-46" width="104" height="92" fill="transparent" style="pointer-events:all"/>
+              ${renderItemSVG('cucumber', 1.1)}
+            </g>
+            <!-- 目標 2：意大利麵 -->
+            <g id="target-spaghetti" class="target-item" transform="translate(615, 345)" onpointerdown="handleFindHit(event,'spaghetti')" onclick="handleFindHit(event,'spaghetti')">
+              <rect x="-52" y="-46" width="104" height="92" fill="transparent" style="pointer-events:all"/>
+              ${renderItemSVG('spaghetti', 1.15)}
+            </g>
+          </svg>`
+      },
+      {
+        id: 10, mode: 'find', scene: '最後佈置大挑戰',
+        targets: ['glue', 'ornament', 'santaHat', 'candyCane'],
+        prompt: '聖誕派對就快開始！喺客廳搵齊「漿糊筆」、「聖誕裝飾」、「聖誕帽」同「拐杖糖」！（4樣）',
+        hintSpeech: '望吓張聖誕樹、沙發同茶几上面，逐樣搵齊佢哋啦！',
+        correctWhy: '因為搵齊晒所有聖誕物品，所以大家超級開心！',
+        wrongWhy: '因為搵錯咗，所以小朋友好傷心！',
+        render: () => `
+          <svg viewBox="0 0 960 440" class="w-full h-auto block">
+            ${SVG_DEFS}
+            <rect x="0" y="0" width="960" height="295" fill="url(#wallWarm)"/>
+            <rect x="0" y="295" width="960" height="145" fill="url(#floorWood)"/>
+            ${renderFairyLights(24)}
+            ${renderWindow(405, 58, 150, 125)}
+            <!-- 聖誕樹 -->
+            <g transform="translate(180, 215)">
+              <rect x="-14" y="65" width="28" height="45" fill="#78350F" stroke="#5D4037" stroke-width="2.5"/>
+              <polygon points="0,-130 -68,-40 68,-40" fill="#16A34A" stroke="#3E2723" stroke-width="3"/>
+              <polygon points="0,-82 -86,15 86,15" fill="#15803D" stroke="#3E2723" stroke-width="3"/>
+              <polygon points="0,-32 -100,72 100,72" fill="#16A34A" stroke="#3E2723" stroke-width="3"/>
+            </g>
+            <!-- 沙發與茶几 -->
+            <rect x="595" y="215" width="300" height="86" rx="18" fill="#93C5FD" stroke="#5D4037" stroke-width="3"/>
+            <rect x="330" y="305" width="300" height="24" rx="6" fill="url(#deskGrad)" stroke="#5D4037" stroke-width="3"/>
+            <!-- 4 個目標物品 -->
+            <g id="target-ornament" class="target-item" transform="translate(180, 210)" onpointerdown="handleFindHit(event,'ornament')" onclick="handleFindHit(event,'ornament')">
+              <rect x="-46" y="-46" width="92" height="92" fill="transparent" style="pointer-events:all"/>
+              ${renderItemSVG('ornament', 1)}
+            </g>
+            <g id="target-glue" class="target-item" transform="translate(405, 275)" onpointerdown="handleFindHit(event,'glue')" onclick="handleFindHit(event,'glue')">
+              <rect x="-46" y="-46" width="92" height="92" fill="transparent" style="pointer-events:all"/>
+              ${renderItemSVG('glue', 0.95)}
+            </g>
+            <g id="target-candyCane" class="target-item" transform="translate(555, 275)" onpointerdown="handleFindHit(event,'candyCane')" onclick="handleFindHit(event,'candyCane')">
+              <rect x="-46" y="-46" width="92" height="92" fill="transparent" style="pointer-events:all"/>
+              ${renderItemSVG('candyCane', 1)}
+            </g>
+            <g id="target-santaHat" class="target-item" transform="translate(755, 210)" onpointerdown="handleFindHit(event,'santaHat')" onclick="handleFindHit(event,'santaHat')">
+              <rect x="-52" y="-50" width="104" height="100" fill="transparent" style="pointer-events:all"/>
+              ${renderItemSVG('santaHat', 1.05)}
+            </g>
+          </svg>`
+      }
+    ];
+
+    // =========================================================================
+    // 4. 遊戲狀態、音效與粵語語音系統（rate: 1.0 平常自然語速）
+    // =========================================================================
+    let state = {
+      levelIndex: 0,
+      autoSpeak: true,
+      foundInCurrentLevel: new Set(),
+      vocabProgress: { glue: 0, spaghetti: 0, santaHat: 0, candyCane: 0, ornament: 0, cucumber: 0, giraffe: 0, sheep: 0 }
+    };
+
+    let audioCtx = null;
+    function initAudio() {
+      if (!audioCtx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        audioCtx = new AC();
+      }
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+    }
+
+    function playHappySound() {
+      try {
+        initAudio();
+        const now = audioCtx.currentTime;
+        [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+          const osc = audioCtx.createOscillator();
+          const g = audioCtx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(f, now + i * 0.08);
+          g.gain.setValueAtTime(0.18, now + i * 0.08);
+          g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.08 + 0.35);
+          osc.connect(g); g.connect(audioCtx.destination);
+          osc.start(now + i * 0.08); osc.stop(now + i * 0.08 + 0.35);
+        });
+      } catch (e) {}
+    }
+
+    function playSadSound() {
+      try {
+        initAudio();
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const g = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(300, now);
+        osc.frequency.exponentialRampToValueAtTime(210, now + 0.28);
+        g.gain.setValueAtTime(0.16, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
+        osc.connect(g); g.connect(audioCtx.destination);
+        osc.start(now); osc.stop(now + 0.32);
+      } catch (e) {}
+    }
+
+    let availableHkVoices = [];
+    function populateVoices() {
+      if (!('speechSynthesis' in window)) return;
+      const voices = window.speechSynthesis.getVoices();
+      const hk = voices.filter(v => {
+        const lang = (v.lang || '').toLowerCase();
+        const name = (v.name || '').toLowerCase();
+        return (
+          lang === 'zh-hk' || lang === 'yue-hk' || lang.includes('yue') ||
+          name.includes('cantonese') || name.includes('粵語') || name.includes('hong kong') ||
+          name.includes('sin-ji') || name.includes('hiugaai') || name.includes('hiumaan') || name.includes('wanlung')
+        );
+      });
+      availableHkVoices = hk;
+      const sel = document.getElementById('voice-select');
+      sel.innerHTML = '';
+      if (hk.length > 0) {
+        hk.forEach((v, i) => {
+          const opt = document.createElement('option');
+          opt.value = v.name;
+          opt.textContent = (i === 0 ? '粵語：' : '') + v.name.replace('Microsoft ', '').replace('Google ', '');
+          sel.appendChild(opt);
+        });
+      } else {
+        const opt = document.createElement('option');
+        opt.value = '';
+        opt.textContent = '系統預設粵語 (zh-HK)';
+        sel.appendChild(opt);
+      }
+    }
+
+    function speakCantonese(text, force = false) {
+      if (!force && !state.autoSpeak) return;
+      if (!('speechSynthesis' in window)) return;
+      try {
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(text);
+        const sel = document.getElementById('voice-select');
+        const chosen = availableHkVoices.find(v => v.name === (sel ? sel.value : '')) || availableHkVoices[0];
+        if (chosen) {
+          u.voice = chosen;
+          u.lang = chosen.lang || 'zh-HK';
+        } else {
+          u.lang = 'zh-HK';
+        }
+        u.rate = 1.0; // 平常自然說話語速
+        u.pitch = 1.04;
+        window.speechSynthesis.speak(u);
+      } catch (e) {}
+    }
+
+    // 渲染底部 8 個詞彙進度徽章
+    function renderVocabBar() {
+      const bar = document.getElementById('vocab-bar');
+      bar.innerHTML = Object.keys(VOCAB).map(k => {
+        const v = VOCAB[k];
+        const count = state.vocabProgress[k] || 0;
+        const done = count > 0;
+        return `<div class="flex items-center justify-between gap-1 px-2 py-1.5 rounded-xl border-2 ${done ? 'bg-emerald-50 border-emerald-300 text-emerald-950' : 'bg-slate-50 border-slate-200 text-slate-500'}">
+          <div class="flex items-center gap-1 min-w-0">
+            <span class="vocab-icon ${done ? 'found' : ''} text-base">${v.emoji}</span>
+            <span class="text-xs font-black truncate">${v.label}</span>
+          </div>
+          <span class="text-[10px] font-black px-1.5 py-0.5 rounded-full ${done ? 'bg-emerald-500 text-white' : 'bg-slate-200 text-slate-600'}">${count}/${v.targetCount}</span>
+        </div>`;
+      }).join('');
+    }
+
+    function setKidMood(mood) {
+      document.getElementById('face-worried').classList.toggle('hidden', mood !== 'worried');
+      document.getElementById('face-happy').classList.toggle('hidden', mood !== 'happy');
+      document.getElementById('face-sad').classList.toggle('hidden', mood !== 'sad');
+      const box = document.getElementById('kid-avatar-box');
+      box.classList.remove('kid-happy-jump');
+      const badge = document.getElementById('face-status-badge');
+      if (mood === 'happy') {
+        badge.textContent = '超開心';
+        badge.className = 'absolute -bottom-1.5 px-2 py-0.5 rounded-full bg-emerald-500 text-white text-[10px] font-black shadow';
+        void box.offsetWidth;
+        box.classList.add('kid-happy-jump');
+      } else if (mood === 'sad') {
+        badge.textContent = '好傷心';
+        badge.className = 'absolute -bottom-1.5 px-2 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-black shadow';
+      } else {
+        badge.textContent = '好擔心';
+        badge.className = 'absolute -bottom-1.5 px-2 py-0.5 rounded-full bg-amber-500 text-white text-[10px] font-black shadow';
+      }
+    }
+
+    function loadLevel(idx) {
+      state.levelIndex = idx;
+      state.foundInCurrentLevel.clear();
+      const lvl = LEVELS[idx];
+
+      document.getElementById('level-pill').textContent = `關卡 ${lvl.id} / ${LEVELS.length}`;
+      document.getElementById('task-type-pill').textContent = lvl.mode === 'find' ? '找物品' : '拼圖補缺';
+      document.getElementById('scene-name-pill').textContent = lvl.scene;
+      document.getElementById('task-instruction').textContent = lvl.prompt;
+      document.getElementById('wrong-feedback-bar').classList.add('hidden');
+      setKidMood('worried');
+
+      const sub = document.getElementById('subprogress-pill');
+      if (lvl.targets.length > 1) {
+        sub.classList.remove('hidden');
+        sub.textContent = `已搵到 0 / ${lvl.targets.length}`;
+      } else {
+        sub.classList.add('hidden');
+      }
+
+      const stage = document.getElementById('stage-container');
+      if (lvl.mode === 'find') {
+        stage.innerHTML = lvl.render();
+      } else {
+        stage.innerHTML = `
+          <div class="p-4 sm:p-6 flex flex-col items-center justify-center bg-[#FFFDF7]">
+            <div class="w-full max-w-md bg-amber-50/90 rounded-3xl border-4 border-amber-300 p-4 flex flex-col items-center shadow-inner mb-4">
+              ${lvl.renderMainPuzzle()}
+              <p class="text-xs sm:text-sm font-black text-amber-900 mt-2">${lvl.puzzleTitle}</p>
+            </div>
+            <div class="grid grid-cols-3 gap-3 sm:gap-5 w-full max-w-2xl">
+              ${lvl.options.map(opt => `
+                <button ${opt.isCorrect ? 'id="puzzle-correct-btn"' : ''} onpointerdown="${opt.isCorrect ? `handlePuzzleHit(event,'${opt.key}')` : `handleWrong(event,'${opt.label}')`}" onclick="${opt.isCorrect ? `handlePuzzleHit(event,'${opt.key}')` : `handleWrong(event,'${opt.label}')`}" class="target-item bg-white hover:bg-amber-50 active:scale-95 rounded-2xl border-3 border-slate-300 p-3 flex flex-col items-center shadow-sm">
+                  ${opt.svg}
+                  <span class="mt-1 text-sm sm:text-base font-black text-slate-800">${opt.label}</span>
+                </button>
+              `).join('')}
+            </div>
+          </div>`;
+      }
+
+      speakCantonese(lvl.prompt);
+    }
+
+    function repeatCurrentPrompt() {
+      const lvl = LEVELS[state.levelIndex];
+      if (lvl) speakCantonese(lvl.prompt, true);
+    }
+
+    function toggleAutoSpeak() {
+      state.autoSpeak = !state.autoSpeak;
+      document.getElementById('autospeak-icon').textContent = state.autoSpeak ? '🗣️' : '🔇';
+      document.getElementById('autospeak-label').textContent = state.autoSpeak ? '自動讀出：開' : '自動讀出：關';
+    }
+
+    function triggerHint() {
+      const lvl = LEVELS[state.levelIndex];
+      if (!lvl) return;
+      let targetEl = null;
+      if (lvl.mode === 'find') {
+        const remaining = lvl.targets.find(k => !state.foundInCurrentLevel.has(k));
+        if (remaining) targetEl = document.getElementById(`target-${remaining}`);
+      } else {
+        targetEl = document.getElementById('puzzle-correct-btn');
+      }
+      if (targetEl) {
+        targetEl.classList.remove('hint-glow');
+        void targetEl.offsetWidth;
+        targetEl.classList.add('hint-glow');
+        setTimeout(() => targetEl.classList.remove('hint-glow'), 2800);
+      }
+      speakCantonese(lvl.hintSpeech, true);
+    }
+
+    let wrongTimer = null;
+    function handleWrong(event, itemName) {
+      if (event) { event.preventDefault(); event.stopPropagation(); }
+      const lvl = LEVELS[state.levelIndex];
+      playSadSound();
+      setKidMood('sad');
+      const actionWord = lvl.mode === 'find' ? '搵錯咗' : '拼錯咗';
+      const msg = `哎呀！${actionWord}「${itemName}」，所以小朋友好傷心！再試多一次啦！`;
+      const bar = document.getElementById('wrong-feedback-bar');
+      document.getElementById('wrong-feedback-text').textContent = msg;
+      bar.classList.remove('hidden');
+      speakCantonese(msg);
+      clearTimeout(wrongTimer);
+      wrongTimer = setTimeout(() => {
+        bar.classList.add('hidden');
+        setKidMood('worried');
+      }, 2800);
+    }
+
+    function handleFindHit(event, itemKey) {
+      if (event) { event.preventDefault(); event.stopPropagation(); }
+      const lvl = LEVELS[state.levelIndex];
+      if (!lvl || state.foundInCurrentLevel.has(itemKey)) return;
+
+      state.foundInCurrentLevel.add(itemKey);
+      state.vocabProgress[itemKey] = (state.vocabProgress[itemKey] || 0) + 1;
+      renderVocabBar();
+      playHappySound();
+      setKidMood('happy');
+      document.getElementById('wrong-feedback-bar').classList.add('hidden');
+
+      const el = document.getElementById(`target-${itemKey}`);
+      if (el) {
+        el.style.pointerEvents = 'none';
+        el.style.opacity = '0.35';
+        el.classList.remove('hint-glow');
+      }
+
+      const sub = document.getElementById('subprogress-pill');
+      if (lvl.targets.length > 1) {
+        sub.textContent = `已搵到 ${state.foundInCurrentLevel.size} / ${lvl.targets.length}`;
+      }
+
+      if (state.foundInCurrentLevel.size >= lvl.targets.length) {
+        openWhyModal(lvl);
+      } else {
+        speakCantonese(`好叻呀！你搵到${VOCAB[itemKey].label}啦！仲有其他物品未搵齊，加油！`);
+      }
+    }
+
+    function handlePuzzleHit(event, itemKey) {
+      if (event) { event.preventDefault(); event.stopPropagation(); }
+      const lvl = LEVELS[state.levelIndex];
+      if (!lvl || state.foundInCurrentLevel.has(itemKey)) return;
+
+      state.foundInCurrentLevel.add(itemKey);
+      state.vocabProgress[itemKey] = (state.vocabProgress[itemKey] || 0) + 1;
+      renderVocabBar();
+      playHappySound();
+      setKidMood('happy');
+
+      const slot = document.getElementById('puzzle-missing-slot');
+      const q = document.getElementById('puzzle-missing-q');
+      const filled = document.getElementById('puzzle-filled-piece');
+      if (slot) slot.classList.add('hidden');
+      if (q) q.classList.add('hidden');
+      if (filled) filled.classList.remove('hidden');
+
+      setTimeout(() => openWhyModal(lvl), 450);
+    }
+
+    function openWhyModal(lvl) {
+      document.getElementById('why-btn-correct').textContent = lvl.correctWhy;
+      document.getElementById('why-btn-wrong').textContent = lvl.wrongWhy;
+      document.getElementById('why-modal').classList.remove('hidden');
+      speakCantonese('好叻呀！點解小朋友咁開心？');
+    }
+
+    function handleWhyAnswer(isCorrect) {
+      const lvl = LEVELS[state.levelIndex];
+      if (!isCorrect) {
+        playSadSound();
+        speakCantonese('唔係呀，我哋頭先已經成功幫到佢啦！再揀一次啦！');
+        return;
+      }
+      playHappySound();
+      document.getElementById('why-modal').classList.add('hidden');
+      speakCantonese(`答啱晒！${lvl.correctWhy}`);
+
+      if (state.levelIndex + 1 < LEVELS.length) {
+        setTimeout(() => loadLevel(state.levelIndex + 1), 1500);
+      } else {
+        setTimeout(() => {
+          launchConfetti();
+          document.getElementById('victory-modal').classList.remove('hidden');
+          speakCantonese('好叻呀！你完成晒全部十關，你真係最叻嘅聖誕小幫手！');
+        }, 1200);
+      }
+    }
+
+    function launchConfetti() {
+      const colors = ['#EF4444', '#FACC15', '#22C55E', '#3B82F6', '#EC4899'];
+      for (let i = 0; i < 48; i++) {
+        const p = document.createElement('div');
+        p.className = 'confetti-piece';
+        p.style.left = Math.random() * 100 + 'vw';
+        p.style.backgroundColor = colors[i % colors.length];
+        p.style.animationDelay = (Math.random() * 0.7) + 's';
+        document.body.appendChild(p);
+        setTimeout(() => p.remove(), 3500);
+      }
+    }
+
+    function resetGame() {
+      state.vocabProgress = { glue: 0, spaghetti: 0, santaHat: 0, candyCane: 0, ornament: 0, cucumber: 0, giraffe: 0, sheep: 0 };
+      document.getElementById('victory-modal').classList.add('hidden');
+      document.getElementById('why-modal').classList.add('hidden');
+      renderVocabBar();
+      loadLevel(0);
+    }
+
+    window.onload = function () {
+      if ('speechSynthesis' in window) {
+        populateVoices();
+        window.speechSynthesis.onvoiceschanged = populateVoices;
+      }
+      renderVocabBar();
+      loadLevel(0);
+    };
+  </script>
+</body>
+</html>
